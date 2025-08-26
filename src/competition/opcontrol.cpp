@@ -5,12 +5,43 @@
 
 #include "core/utils/math/eigen_interface.h"
 
+#include "core/utils/math/estimator/unscented_kalman_filter.h"
+
 void testing();
 /**
  * Main entrypoint for the driver control period
  */
 bool enableDrive = true;
 void opcontrol() {
+
+  auto f = [](const Eigen::Vector<double, 4>& xhat, const Eigen::Vector<double, 1>& u) -> Eigen::Vector<double, 4> {
+    double v = xhat(1);
+    double kV = xhat(2);
+    double kA = xhat(3);
+    double a = (u(0) - kV * v) / kA;
+    Eigen::Vector<double, 4> xdot{v, a, 0, 0};
+    return xdot;
+};
+
+auto h = [](const Eigen::Vector<double, 4>& xhat, const Eigen::Vector<double, 1>& u) -> Eigen::Vector<double, 3> {
+    double p = xhat(0);
+    double v = xhat(1);
+    double kV = xhat(2);
+    double kA = xhat(3);
+    double I = (u(0) - kV * v) / kA;
+    Eigen::Vector<double, 3> z{p, v, I};
+    return z;
+};
+
+Eigen::Vector<double, 4> f_stddevs{2.5e-4, 7e-2, 1e-10, 1e-10};
+Eigen::Vector<double, 3> h_stddevs{0.02, 0.1, 0.1};
+
+SRUKF<4, 1, 3> srukf(f, h, RK4_with_input<4, 1>, f_stddevs, h_stddevs);
+
+srukf.predict(EVec<1>{1}, 0.01);
+srukf.correct(EVec<1>{1}, EVec<3>{1,1,1});
+
+EVec<4> xhat = srukf.xhat();
     // autonomous();
     // testing();
 
